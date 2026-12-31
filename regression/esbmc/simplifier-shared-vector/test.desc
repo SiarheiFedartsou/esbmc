@@ -1,0 +1,4 @@
+CORE
+main.c
+--std gnu11 --unwind 32
+^VERIFICATION SUCCESSFUL$

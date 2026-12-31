@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <utility>
 #include <irep2/irep2.h>
 
 /// Conditions the simplifier may assume while a scope of this class is live. A
@@ -27,6 +28,12 @@ public:
   {
     current = previous;
     current_canonical = previous_canonical;
+  }
+
+  /// Identifies the active assumptions for the lifetime of this scope.
+  static auto context()
+  {
+    return std::pair{current, current_canonical};
   }
 
   static void canonicalise(expr2tc &e)
