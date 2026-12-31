@@ -15,6 +15,7 @@
 #include <util/lang/c_types.h>
 #include <util/arith/fixedbv.h>
 #include <util/config/config.h>
+#include <util/expr/simplify_assumptions.h>
 
 namespace
 {
@@ -27,6 +28,50 @@ struct config_init
 };
 const config_init init;
 } // namespace
+
+TEST_CASE("Simplify a shared subtraction DAG", "[simplify][shared]")
+{
+  const type2tc type = get_int_type(32);
+  expr2tc expr = symbol2tc(type, "x");
+  // Walking every path visits the same symbol 2^30 times.
+  for (unsigned i = 0; i < 30; ++i)
+    expr = sub2tc(type, expr, expr);
+
+  const expr2tc result = expr->simplify();
+  REQUIRE(is_constant_int2t(result));
+  REQUIRE(to_constant_int2t(result).value == 0);
+}
+
+TEST_CASE("Simplify an unchanged shared shift DAG", "[simplify][shared]")
+{
+  const type2tc type = get_uint_type(32);
+  expr2tc expr = symbol2tc(type, "x");
+  for (unsigned i = 0; i < 30; ++i)
+    expr = lshr2tc(type, expr, expr);
+
+  REQUIRE(is_nil_expr(expr->simplify()));
+}
+
+TEST_CASE("Shared pointer offsets respect the active bounds", "[simplify]")
+{
+  const type2tc word = get_uint_type(64);
+  const type2tc ptr = pointer_type2tc(get_uint8_type());
+  const expr2tc base = address_of2tc(word, symbol2tc(word, "object"));
+  const expr2tc offset = symbol2tc(word, "offset");
+  const expr2tc address =
+    typecast2tc(ptr, add2tc(word, typecast2tc(word, base), offset));
+  const expr2tc choice = if2tc(
+    ptr, symbol2tc(get_bool_type(), "pick"), address, symbol2tc(ptr, "other"));
+
+  {
+    const simplify_assumptions bounded(
+      lessthan2tc(offset, constant_int2tc(word, BigInt(8))));
+    const expr2tc folded = choice->simplify();
+    REQUIRE(is_if2t(folded));
+    REQUIRE(is_add2t(to_if2t(folded).true_value));
+  }
+  REQUIRE(is_nil_expr(choice->simplify()));
+}
 
 TEST_CASE("Addition simplification: x + (-x) = 0", "[arithmetic][add]")
 {
